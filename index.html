@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cabina de Despacho en Tiempo Real · PC Iztapalapa</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root {
+      --guinda: #691C32;
+      --guinda-osc: #4c1324;
+      --dorado: #BC955C;
+      --verde: #15803d;
+      --amarillo: #d97706;
+      --rojo: #b91c1c;
+      --gris: #64748b;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --texto: #0f172a;
+      --borde: #cbd5e1;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--texto);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Barra superior */
+    header {
+      background: var(--guinda);
+      color: #fff;
+      padding: 10px 16px;
+      border-bottom: 3px solid var(--dorado);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      z-index: 1000;
+    }
+    .brand { display: flex; flex-direction: column; }
+    .brand h1 { font-size: 16px; font-weight: 800; letter-spacing: 0.2px; }
+    .brand span { font-size: 11px; color: #f8e9d2; }
+    .header-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .pill {
+      background: rgba(255,255,255,0.14);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .dot-live {
+      width: 9px; height: 9px; border-radius: 50%;
+      background: #4ade80;
+      box-shadow: 0 0 8px #4ade80;
+      animation: pulse 1.6s infinite;
+    }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+    .btn-header {
+      background: var(--dorado);
+      color: #1f1406;
+      border: none;
+      padding: 6px 11px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .btn-header:hover { filter: brightness(1.06); }
+
+    /* Layout principal */
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 390px 1fr;
+      min-height: 0;
+    }
+    aside {
+      background: var(--card);
+      border-right: 1px solid var(--borde);
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    #map { width: 100%; height: 100%; z-index: 1; }
+
+    /* Tarjetas del panel izquierdo */
+    .card {
+      background: #fff;
+      border: 1px solid var(--borde);
+      border-radius: 10px;
+      padding: 11px;
+      box-shadow: 0 1px 3px rgba(15,23,42,0.05);
+    }
+    .card-title {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--guinda);
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* Formularios */
+    label { display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin: 6px 0 3px; }
+    input, select, textarea {
+      width: 100%;
+      padding: 7px 9px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      font-size: 12.5px;
+      font-family: inherit;
+    }
+    input:focus, select:focus { outline: 2px solid rgba(105,28,50,0.22); border-color: var(--guinda); }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .input-group { display: flex; gap: 6px; }
+    .input-group input { flex: 1; }
+
+    /* Botones */
+    .btn {
+      border: none;
+      border-radius: 7px;
+      padding: 8px 11px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.05s, opacity 0.15s;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: var(--guinda); color: #fff; width: 100%; }
+    .btn-success { background: var(--verde); color: #fff; width: 100%; }
+    .btn-outline { background: #f8fafc; color: var(--texto); border: 1px solid var(--borde); }
+    .btn-sm { padding: 4px 8px; font-size: 11px; border-radius: 5px; }
+    .btn-wa { background: #16a34a; color: #fff; text-decoration: none; display: inline-block; text-align: center; }
+
+    /* Ranking de candidatos */
+    .cand-item {
+      border: 1.5px solid var(--borde);
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 7px;
+      cursor: pointer;
+      background: #fff;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .cand-item:hover { border-color: var(--guinda); background: #fdf2f5; }
+    .cand-item.best { border-color: var(--verde); background: #f0fdf4; }
+    .cand-item.selected { border-color: var(--guinda); box-shadow: 0 0 0 2px rgba(105,28,50,0.2); }
+    .cand-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .cand-eta { font-size: 15px; font-weight: 900; color: var(--verde); }
+    .cand-meta { font-size: 11px; color: #475569; margin-top: 3px; }
+    .badge-rank {
+      font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 999px;
+      background: var(--verde); color: #fff;
+    }
+
+    /* Lista de unidades */
+    .unit-item {
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 8px;
+      margin-bottom: 6px;
+      font-size: 12px;
+      background: #f8fafc;
+    }
+    .unit-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .status-tag {
+      font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px; color: #fff;
+      white-space: nowrap;
+    }
+    .st-DISPONIBLE { background: var(--verde); }
+    .st-EN_CAMINO { background: var(--amarillo); }
+    .st-ATENDIENDO { background: var(--rojo); }
+    .st-FUERA_DE_SERVICIO { background: var(--gris); }
+    .unit-actions { display: flex; gap: 5px; margin-top: 6px; flex-wrap: wrap; }
+
+    .hint {
+      font-size: 11px; color: #475569; background: #f8fafc;
+      border-left: 3px solid var(--dorado); padding: 6px 8px; border-radius: 4px;
+      margin-bottom: 6px;
+    }
+    .alert-box {
+      padding: 8px 10px; border-radius: 7px; font-size: 12px; font-weight: 600;
+      margin-top: 6px; display: none;
+    }
+    .alert-ok { background: #dcfce7; color: #14532d; border: 1px solid #86efac; }
+    .alert-err { background: #fee2e2; color: #7f1d1d; border: 1px solid #fca5a5; }
+    .alert-warn { background: #fef3c7; color: #78350f; border: 1px solid #fcd34d; }
+
+    .kpi-mini {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center;
+    }
+    .kpi-box {
+      background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 7px; padding: 6px 4px;
+    }
+    .kpi-box b { font-size: 16px; display: block; }
+    .kpi-box span { font-size: 10px; color: #475569; font-weight: 600; }
+
+    /* Responsive para tablet/celular */
+    @media (max-width: 860px) {
+      body { height: auto; overflow: auto; }
+      .workspace { grid-template-columns: 1fr; }
+      #map { height: 55vh; order: -1; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <h1>🚑 Cabina de Despacho Inteligente · Protección Civil Iztapalapa</h1>
+    <span>Algoritmo de asignación en tiempo real sobre red vial (OSRM + GPS en vivo)</span>
+  </div>
+  <div class="header-right">
+    <div class="pill">
+      <span class="dot-live" id="dotLive"></span>
+      <span id="txtSync">Conectando…</span>
+    </div>
+    <button class="btn-header" onclick="cargarEstado(true)">↻ Actualizar</button>
+    <a class="btn-header" href="unidad.html" target="_blank">📱 Abrir App Ambulancia</a>
+  </div>
+</header>
+
+<div class="workspace">
+  <aside>
+    <!-- Resumen rápido de flota -->
+    <div class="kpi-mini">
+      <div class="kpi-box"><b id="kpiDisp" style="color:var(--verde)">0</b><span>Disponibles</span></div>
+      <div class="kpi-box"><b id="kpiOcup" style="color:var(--amarillo)">0</b><span>En servicio</span></div>
+      <div class="kpi-box"><b id="kpiAct" style="color:var(--guinda)">0</b><span>Despachos hoy</span></div>
+    </div>
+
+    <!-- Módulo 1: Nuevo incidente y motor de despacho -->
+    <div class="card">
+      <div class="card-title">
+        <span>🚨 1. Nuevo Reporte / Calcular Mejor Unidad</span>
+        <button class="btn btn-outline btn-sm" onclick="limpiarIncidente()">Limpiar</button>
+      </div>
+
+      <div class="hint">
+        <b>Tip rápido:</b> Haz <b>clic directo en el mapa</b>, busca una calle/colonia o pega un link de Google Maps / coordenadas.
+      </div>
+
+      <label for="txtBuscar">Buscar dirección o pegar link de Google Maps / lat, lon</label>
+      <div class="input-group">
+        <input id="txtBuscar" type="text" placeholder="Ej. Ermita Iztapalapa 1500 o 19.357, -99.092" />
+        <button class="btn btn-outline btn-sm" onclick="ubicarDesdeTexto()">Ubicar</button>
+      </div>
+
+      <div class="row-2">
+        <div>
+          <label for="selPrioridad">Prioridad</label>
+          <select id="selPrioridad">
+            <option value="ALTA">🔴 Alta (Código rojo)</option>
+            <option value="MEDIA">🟡 Media (Urgencia)</option>
+            <option value="BAJA">🟢 Baja (Traslado/Apoyo)</option>
+          </select>
+        </div>
+        <div>
+          <label for="selTrafico">Factor de tráfico CDMX</label>
+          <select id="selTrafico" onchange="recalcularSiHayIncidente()">
+            <option value="1.0">Flujo libre (1.0x)</option>
+            <option value="1.35">Tráfico moderado (1.35x)</option>
+            <option value="1.75" selected>Hora pico Iztapalapa (1.75x)</option>
+            <option value="2.2">Congestión severa (2.2x)</option>
+          </select>
+        </div>
+      </div>
+
+      <label for="txtObs">Referencia / Observaciones</label>
+      <input id="txtObs" type="text" placeholder="Ej. Persona lesionada frente a Metro Constitución" />
+
+      <div style="margin-top:8px; font-size:11.5px; color:#334155;" id="txtCoordsInc">
+        📍 Punto de incidente: <i>Sin seleccionar (haz clic en el mapa)</i>
+      </div>
+
+      <div id="msgBox" class="alert-box"></div>
+    </div>
+
+    <!-- Módulo 2: Ranking del algoritmo -->
+    <div class="card" id="cardRanking" style="display:none;">
+      <div class="card-title">
+        <span>⚡ 2. Ranking de Ambulancias Disponibles</span>
+        <span id="badgeMetodo" style="font-size:10.5px; color:#475569; font-weight:600;"></span>
+      </div>
+      <div id="listaCandidatos"></div>
+      <button id="btnConfirmarDespacho" class="btn btn-success" onclick="confirmarDespacho()">
+        ✅ Confirmar Despacho a la Unidad Seleccionada
+      </button>
+    </div>
+
+    <!-- Módulo 3: Despachos activos -->
+    <div class="card" id="cardActivos" style="display:none;">
+      <div class="card-title"><span>📋 Despachos Activos</span></div>
+      <div id="listaActivos"></div>
+    </div>
+
+    <!-- Módulo 4: Flota en tiempo real -->
+    <div class="card">
+      <div class="card-title">
+        <span>🚑 Flota en Tiempo Real</span>
+        <span style="font-size:10.5px; color:#64748b;">Auto-sync 10s</span>
+      </div>
+      <div id="listaUnidades"><i style="font-size:12px;color:#64748b;">Cargando unidades…</i></div>
+    </div>
+  </aside>
+
+  <div id="map"></div>
+</div>
+
+<script>
+// ============================================================================
+// CONFIGURACIÓN PRINCIPAL (YA CONECTADA A TU GOOGLE APPS SCRIPT)
+// ============================================================================
+const API_URL = "https://script.google.com/macros/s/AKfycbx40VHjSLIwe7knBUF9YiHWTj08P_XTij-fsQUHe-9dyp7vWFM0vKQu59MfP_R5uGk7xA/exec";
+const CENTRO_IZTAPALAPA = [19.3574, -99.0620];
+const COLORES_ESTADO = {
+  DISPONIBLE: "#15803d",
+  EN_CAMINO: "#d97706",
+  ATENDIENDO: "#b91c1c",
+  FUERA_DE_SERVICIO: "#64748b"
+};
+
+let unidades = [];
+let despachosActivos = [];
+let incidenteActual = null; // { lat, lon, descripcion }
+let candidatosCalculados = [];
+let candidatoSeleccionadoId = null;
+
+// ============================================================================
+// MAPA LEAFLET (CALLES DE GOOGLE + ESRI GRIS, SIN API KEY)
+// ============================================================================
+const map = L.map("map", { zoomControl: true }).setView(CENTRO_IZTAPALAPA, 12);
+
+const capaGoogle = L.tileLayer("https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}", {
+  attribution: "Google Maps", maxZoom: 20
+}).addTo(map);
+
+const capaEsri = L.tileLayer(
+  "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+  { attribution: "Esri", maxZoom: 19 }
+);
+
+L.control.layers({ "Calles (Google)": capaGoogle, "Gris Ejecutivo (Esri)": capaEsri }).addTo(map);
+
+const capaUnidades = L.layerGroup().addTo(map);
+const capaRutas = L.layerGroup().addTo(map);
+let marcadorIncidente = null;
+
+map.on("click", (e) => {
+  fijarIncidente(e.latlng.lat, e.latlng.lng, `Punto en mapa (${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)})`);
+});
+
+// ============================================================================
+// UTILIDADES
+// ============================================================================
+function escHtml(str) {
+  return String(str ?? "").replace(/[&<>"']/g, s => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[s]));
+}
+
+function mostrarMsg(texto, tipo = "ok") {
+  const box = document.getElementById("msgBox");
+  box.className = `alert-box alert-${tipo}`;
+  box.innerHTML = texto;
+  box.style.display = "block";
+}
+function ocultarMsg() {
+  document.getElementById("msgBox").style.display = "none";
+}
+
+function haversineKm(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function extraerCoordsDeTexto(txt) {
+  const limpio = String(txt || "").trim();
+  // 1) Coordenadas directas "19.3574, -99.0927"
+  const mDirecto = limpio.match(/(-?\d{1,2}\.\d{3,})\s*[,\s]\s*(-?\d{1,3}\.\d{3,})/);
+  if (mDirecto) {
+    const lat = parseFloat(mDirecto[1]), lon = parseFloat(mDirecto[2]);
+    if (lat >= 18.8 && lat <= 19.8 && lon >= -99.6 && lon <= -98.7) return { lat, lon };
+  }
+  // 2) Enlaces Google Maps con @lat,lon o q=lat,lon o !3dlat!4dlon
+  const mAt = limpio.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+  if (mAt) return { lat: parseFloat(mAt[1]), lon: parseFloat(mAt[2]) };
+  const m3d = limpio.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
+  if (m3d) return { lat: parseFloat(m3d[1]), lon: parseFloat(m3d[2]) };
+  return null;
+}
+
+// ============================================================================
+// COMUNICACIÓN CON GOOGLE APPS SCRIPT (SIN ERRORES CORS)
+// ============================================================================
+async function postAPI(payload) {
+  const resp = await fetch(API_URL, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify(payload)
+  });
+  const data = await resp.json();
+  if (!data.ok) throw new Error(data.error || "Error en servidor");
+  return data;
+}
+
+async function cargarEstado(manual = false) {
+  try {
+    const resp = await fetch(`${API_URL}?t=${Date.now()}`);
+    const data = await resp.json();
+    if (!data.ok) throw new Error(data.error || "Respuesta inválida");
+
+    unidades = data.unidades || [];
+    despachosActivos = data.despachos_activos || [];
+
+    const hora = (data.timestamp || "").split(" ")[1] || new Date().toLocaleTimeString();
+    document.getElementById("txtSync").textContent = `En vivo · ${hora}`;
+    document.getElementById("dotLive").style.background = "#4ade80";
+
+    renderFlota();
+    renderActivos();
+    if (incidenteActual && manual) {
+      calcularMejorAmbulancia();
+    }
+  } catch (err) {
+    document.getElementById("txtSync").textContent = "Sin conexión";
+    document.getElementById("dotLive").style.background = "#f87171";
+    console.error("Error sincronizando:", err);
+  }
+}
+
+// ============================================================================
+// RENDERIZADO DE FLOTA EN MAPA Y PANEL
+// ============================================================================
+function renderFlota() {
+  capaUnidades.clearLayers();
+  let nDisp = 0, nOcup = 0;
+
+  const htmlLista = unidades.map(u => {
+    const est = String(u.estado || "FUERA_DE_SERVICIO").toUpperCase();
+    if (est === "DISPONIBLE") nDisp++;
+    else if (est === "EN_CAMINO" || est === "ATENDIENDO") nOcup++;
+
+    const color = COLORES_ESTADO[est] || "#64748b";
+    if (Number.isFinite(u.lat) && Number.isFinite(u.lon)) {
+      const icon = L.divIcon({
+        className: "",
+        html: `<div style="
+          background:${color}; color:#fff; border:2.5px solid #fff;
+          border-radius:14px; padding:3px 7px; font-size:11px; font-weight:800;
+          box-shadow:0 2px 6px rgba(0,0,0,0.4); white-space:nowrap;
+          transform:translate(-50%,-50%); display:inline-block;">
+          🚑 ${escHtml(u.unidad_id)}
+        </div>`,
+        iconSize: [0, 0]
+      });
+
+      const mk = L.marker([u.lat, u.lon], { icon }).addTo(capaUnidades);
+      mk.bindPopup(`
+        <div style="font-size:12px; min-width:190px;">
+          <b>${escHtml(u.unidad_id)} — ${escHtml(u.nombre)}</b><br/>
+          Tipo: ${escHtml(u.tipo)} · Estado: <b style="color:${color}">${escHtml(est)}</b><br/>
+          Última señal: ${escHtml(u.ultima_actualizacion)}<br/>
+          ${u.incidente_actual ? `<div style="margin-top:4px;color:#b91c1c;"><b>Incidente:</b> ${escHtml(u.incidente_actual)}</div>` : ""}
+        </div>
+      `);
+
+      // Si tiene incidente activo con coordenadas, trazamos línea punteada de seguimiento
+      if ((est === "EN_CAMINO" || est === "ATENDIENDO") && Number.isFinite(u.inc_lat) && Number.isFinite(u.inc_lon)) {
+        L.polyline([[u.lat, u.lon], [u.inc_lat, u.inc_lon]], {
+          color: color, weight: 2.5, dashArray: "6, 6", opacity: 0.7
+        }).addTo(capaUnidades);
+      }
+    }
+
+    return `
+      <div class="unit-item">
+        <div class="unit-head">
+          <div>
+            <b>${escHtml(u.unidad_id)}</b> <span style="color:#475569;">(${escHtml(u.tipo)})</span>
+          </div>
+          <span class="status-tag st-${escHtml(est)}">${escHtml(est.replaceAll("_", " "))}</span>
+        </div>
+        <div style="font-size:11px; color:#475569; margin-top:3px;">
+          ${escHtml(u.nombre)} · 🕒 ${escHtml(String(u.ultima_actualizacion || "").slice(11, 19))}
+        </div>
+        ${u.incidente_actual ? `<div style="font-size:11px; color:#9a3412; margin-top:2px;">📍 ${escHtml(u.incidente_actual)}</div>` : ""}
+        <div class="unit-actions">
+          <button class="btn btn-outline btn-sm" onclick="centrarUnidad('${escHtml(u.unidad_id)}')">👁 Ver</button>
+          <button class="btn btn-outline btn-sm" onclick="actualizarUbicacionManual('${escHtml(u.unidad_id)}')">📍 Pegar GPS</button>
+          ${est !== "DISPONIBLE"
+            ? `<button class="btn btn-outline btn-sm" style="color:var(--verde);border-color:var(--verde);" onclick="cambiarEstadoRapido('${escHtml(u.unidad_id)}','DISPONIBLE')">🟢 Liberar</button>`
+            : `<button class="btn btn-outline btn-sm" style="color:var(--rojo);" onclick="cambiarEstadoRapido('${escHtml(u.unidad_id)}','ATENDIENDO')">🔴 Ocupar</button>`
+          }
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  document.getElementById("listaUnidades").innerHTML = htmlLista || "<i>No hay unidades registradas.</i>";
+  document.getElementById("kpiDisp").textContent = nDisp;
+  document.getElementById("kpiOcup").textContent = nOcup;
+  document.getElementById("kpiAct").textContent = despachosActivos.length;
+}
+
+function renderActivos() {
+  const card = document.getElementById("cardActivos");
+  if (!despachosActivos.length) {
+    card.style.display = "none";
+    return;
+  }
+  card.style.display = "block";
+  document.getElementById("listaActivos").innerHTML = despachosActivos.map(d => {
+    const gmaps = `https://www.google.com/maps/dir/?api=1&destination=${d.inc_lat},${d.inc_lon}`;
+    const waTxt = encodeURIComponent(
+      `🚨 *DESPACHO ${d.folio} (${d.prioridad})*\nUnidad: *${d.unidad_asignada}*\nUbicación: ${d.ubicacion_incidente}\nETA aprox: ${d.eta_min} min\nRuta Google Maps: ${gmaps}`
+    );
+    return `
+      <div class="unit-item" style="background:#fffbeb; border-color:#fcd34d;">
+        <div class="unit-head">
+          <b>${escHtml(d.unidad_asignada)} · ${escHtml(d.folio)}</b>
+          <span class="status-tag st-EN_CAMINO">${escHtml(d.prioridad)}</span>
+        </div>
+        <div style="font-size:11px; color:#334155; margin:3px 0;">
+          📍 ${escHtml(d.ubicacion_incidente)}<br/>
+          ⏱ ETA: <b>${escHtml(d.eta_min)} min</b> (${escHtml(d.distancia_km)} km)
+        </div>
+        <div class="unit-actions">
+          <a class="btn btn-sm btn-wa" href="https://wa.me/?text=${waTxt}" target="_blank">📲 WhatsApp</a>
+          <a class="btn btn-sm btn-outline" href="${gmaps}" target="_blank" style="text-decoration:none;">🗺 Ruta</a>
+          <button class="btn btn-sm btn-outline" style="color:var(--verde);border-color:var(--verde);" onclick="cerrarDespacho('${escHtml(d.folio)}')">✔ Cerrar y liberar</button>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+function centrarUnidad(uid) {
+  const u = unidades.find(x => x.unidad_id === uid);
+  if (u && Number.isFinite(u.lat) && Number.isFinite(u.lon)) {
+    map.setView([u.lat, u.lon], 15);
+  }
+}
+
+async function cambiarEstadoRapido(uid, nuevoEstado) {
+  try {
+    await postAPI({ action: "updateUnit", unidad_id: uid, estado: nuevoEstado });
+    await cargarEstado(true);
+  } catch (err) {
+    mostrarMsg("Error cambiando estado: " + escHtml(err.message), "err");
+  }
+}
+
+async function actualizarUbicacionManual(uid) {
+  const entrada = prompt(`Pega las coordenadas (lat, lon) o el enlace de Google Maps de ${uid}:`);
+  if (!entrada) return;
+  const coords = extraerCoordsDeTexto(entrada);
+  if (!coords) {
+    alert("No pude detectar coordenadas válidas. Ejemplo: 19.3574, -99.0927 o un link completo de Google Maps.");
+    return;
+  }
+  try {
+    await postAPI({ action: "updateUnit", unidad_id: uid, lat: coords.lat, lon: coords.lon });
+    mostrarMsg(`📍 Ubicación de <b>${escHtml(uid)}</b> actualizada correctamente.`, "ok");
+    await cargarEstado(true);
+  } catch (err) {
+    mostrarMsg("Error actualizando ubicación: " + escHtml(err.message), "err");
+  }
+}
+
+// ============================================================================
+// UBICACIÓN DE INCIDENTE + ALGORITMO DE RUTEO EN TIEMPO REAL (OSRM)
+// ============================================================================
+async function ubicarDesdeTexto() {
+  const texto = document.getElementById("txtBuscar").value.trim();
+  if (!texto) return;
+  ocultarMsg();
+
+  const coords = extraerCoordsDeTexto(texto);
+  if (coords) {
+    fijarIncidente(coords.lat, coords.lon, `Coordenadas (${coords.lat.toFixed(5)}, ${coords.lon.toFixed(5)})`);
+    return;
+  }
+
+  mostrarMsg("🔎 Buscando dirección en Iztapalapa…", "warn");
+  try {
+    const q = encodeURIComponent(`${texto}, Iztapalapa, Ciudad de México, Mexico`);
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${q}`;
+    const r = await fetch(url, { headers: { "Accept-Language": "es" } });
+    const res = await r.json();
+    if (!res.length) {
+      mostrarMsg("No se encontró esa dirección. Prueba agregar la colonia o haz clic directo en el mapa.", "err");
+      return;
+    }
+    ocultarMsg();
+    fijarIncidente(parseFloat(res[0].lat), parseFloat(res[0].lon), res[0].display_name.split(",").slice(0, 3).join(", "));
+  } catch (err) {
+    mostrarMsg("No se pudo geocodificar la dirección. Marca el punto directo en el mapa.", "err");
+  }
+}
+
+function fijarIncidente(lat, lon, descripcion) {
+  incidenteActual = { lat, lon, descripcion };
+  document.getElementById("txtCoordsInc").innerHTML =
+    `📍 <b>Incidente:</b> ${escHtml(descripcion)} <span style="color:#64748b;">(${lat.toFixed(5)}, ${lon.toFixed(5)})</span>`;
+
+  if (marcadorIncidente) map.removeLayer(marcadorIncidente);
+  const iconInc = L.divIcon({
+    className: "",
+    html: `<div style="
+      width:28px; height:28px; border-radius:50%; background:#dc2626; color:#fff;
+      border:3px solid #fff; box-shadow:0 0 0 4px rgba(220,38,38,0.35);
+      display:flex; align-items:center; justify-content:center; font-size:14px;
+      transform:translate(-50%,-50%);">🚨</div>`,
+    iconSize: [0, 0]
+  });
+  marcadorIncidente = L.marker([lat, lon], { icon: iconInc, draggable: true }).addTo(map);
+  marcadorIncidente.on("dragend", (ev) => {
+    const p = ev.target.getLatLng();
+    fijarIncidente(p.lat, p.lng, `Punto ajustado (${p.lat.toFixed(5)}, ${p.lng.toFixed(5)})`);
+  });
+
+  map.setView([lat, lon], Math.max(map.getZoom(), 13));
+  calcularMejorAmbulancia();
+}
+
+function recalcularSiHayIncidente() {
+  if (incidenteActual) calcularMejorAmbulancia();
+}
+
+function limpiarIncidente() {
+  incidenteActual = null;
+  candidatosCalculados = [];
+  candidatoSeleccionadoId = null;
+  if (marcadorIncidente) { map.removeLayer(marcadorIncidente); marcadorIncidente = null; }
+  capaRutas.clearLayers();
+  document.getElementById("cardRanking").style.display = "none";
+  document.getElementById("txtCoordsInc").innerHTML = "📍 Punto de incidente: <i>Sin seleccionar (haz clic en el mapa)</i>";
+  ocultarMsg();
+}
+
+/**
+ * ALGORITMO PRINCIPAL DE DESPACHO EN TIEMPO REAL:
+ * 1. Filtra únicamente unidades con estado === 'DISPONIBLE' y GPS válido.
+ * 2. Consulta en paralelo la ruta real vehicular en OSRM (respetando sentidos de calle).
+ * 3. Aplica el factor de congestión de CDMX para obtener el ETA realista.
+ * 4. Ordena de menor a mayor ETA y traza la ruta óptima en el mapa.
+ */
+async function calcularMejorAmbulancia() {
+  if (!incidenteActual) return;
+  capaRutas.clearLayers();
+
+  const disponibles = unidades.filter(
+    u => String(u.estado).toUpperCase() === "DISPONIBLE" && Number.isFinite(u.lat) && Number.isFinite(u.lon)
+  );
+
+  if (!disponibles.length) {
+    document.getElementById("cardRanking").style.display = "none";
+    mostrarMsg("⚠️ <b>SISTEMA SATURADO:</b> No hay ambulancias DISPONIBLES en este momento. Solicitar apoyo externo (ERUM/CRUM) o liberar una unidad.", "err");
+    return;
+  }
+
+  const factorTrafico = parseFloat(document.getElementById("selTrafico").value) || 1.75;
+  document.getElementById("cardRanking").style.display = "block";
+  document.getElementById("listaCandidatos").innerHTML = `<i style="font-size:12px;color:#475569;">⏳ Calculando rutas reales por calles para ${disponibles.length} unidades…</i>`;
+
+  let usoOSRM = true;
+
+  const resultados = await Promise.all(disponibles.map(async (u) => {
+    const url = `https://router.project-osrm.org/route/v1/driving/${u.lon},${u.lat};${incidenteActual.lon},${incidenteActual.lat}?overview=full&geometries=geojson`;
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 5500);
+      const r = await fetch(url, { signal: ctrl.signal });
+      clearTimeout(timer);
+      const json = await r.json();
+      if (json.code === "Ok" && json.routes && json.routes.length) {
+        const ruta = json.routes[0];
+        const etaMin = (ruta.duration / 60.0) * factorTrafico;
+        const distKm = ruta.distance / 1000.0;
+        return {
+          unidad: u,
+          etaMin,
+          distKm,
+          geometry: ruta.geometry,
+          metodo: "Red vial real"
+        };
+      }
+      throw new Error("Sin ruta OSRM");
+    } catch (_) {
+      usoOSRM = false;
+      // Respaldo matemático: distancia Haversine * 1.35 (tortuosidad urbana) a 24 km/h base / factor tráfico
+      const distKm = haversineKm(u.lat, u.lon, incidenteActual.lat, incidenteActual.lon) * 1.35;
+      const velKph = 28.0 / factorTrafico;
+      const etaMin = (distKm / velKph) * 60.0;
+      return {
+        unidad: u,
+        etaMin,
+        distKm,
+        geometry: {
+          type: "LineString",
+          coordinates: [[u.lon, u.lat], [incidenteActual.lon, incidenteActual.lat]]
+        },
+        metodo: "Estimado lineal"
+      };
+    }
+  }));
+
+  resultados.sort((a, b) => a.etaMin - b.etaMin);
+  candidatosCalculados = resultados;
+  candidatoSeleccionadoId = resultados[0].unidad.unidad_id;
+
+  document.getElementById("badgeMetodo").textContent = usoOSRM ? "🛣 Ruta vial real" : "📏 Respaldo estimado";
+  ocultarMsg();
+  renderRanking();
+  dibujarRutaSeleccionada();
+}
+
+function renderRanking() {
+  const cont = document.getElementById("listaCandidatos");
+  cont.innerHTML = candidatosCalculados.map((c, idx) => {
+    const uid = c.unidad.unidad_id;
+    const isBest = idx === 0;
+    const isSel = uid === candidatoSeleccionadoId;
+    return `
+      <div class="cand-item ${isBest ? "best" : ""} ${isSel ? "selected" : ""}" onclick="seleccionarCandidato('${escHtml(uid)}')">
+        <div class="cand-top">
+          <div>
+            ${isBest ? `<span class="badge-rank">★ RECOMENDADA #1</span>` : `<span style="font-size:11px;font-weight:700;color:#64748b;">Opción #${idx + 1}</span>`}
+            <div style="font-weight:800; font-size:13px; margin-top:2px;">${escHtml(uid)} · ${escHtml(c.unidad.nombre)}</div>
+          </div>
+          <div style="text-align:right;">
+            <div class="cand-eta">${c.etaMin.toFixed(1)} min</div>
+            <div style="font-size:11px; color:#475569;">${c.distKm.toFixed(2)} km</div>
+          </div>
+        </div>
+        <div class="cand-meta">Tipo: <b>${escHtml(c.unidad.tipo)}</b> · ${escHtml(c.metodo)}</div>
+      </div>
+    `;
+  }).join("");
+
+  const btn = document.getElementById("btnConfirmarDespacho");
+  btn.textContent = `✅ Confirmar Despacho a ${candidatoSeleccionadoId}`;
+}
+
+function seleccionarCandidato(uid) {
+  candidatoSeleccionadoId = uid;
+  renderRanking();
+  dibujarRutaSeleccionada();
+}
+
+function dibujarRutaSeleccionada() {
+  capaRutas.clearLayers();
+  const sel = candidatosCalculados.find(c => c.unidad.unidad_id === candidatoSeleccionadoId);
+  if (!sel || !sel.geometry) return;
+
+  const rutaLayer = L.geoJSON(sel.geometry, {
+    style: { color: "#15803d", weight: 5, opacity: 0.9 }
+  }).addTo(capaRutas);
+
+  map.fitBounds(rutaLayer.getBounds(), { padding: [55, 55] });
+}
+
+// ============================================================================
+// CONFIRMAR Y CERRAR DESPACHOS
+// ============================================================================
+async function confirmarDespacho() {
+  if (!incidenteActual || !candidatoSeleccionadoId) return;
+  const sel = candidatosCalculados.find(c => c.unidad.unidad_id === candidatoSeleccionadoId);
+  if (!sel) return;
+
+  const btn = document.getElementById("btnConfirmarDespacho");
+  btn.disabled = true;
+  btn.textContent = "⏳ Registrando despacho…";
+
+  try {
+    const res = await postAPI({
+      action: "createDispatch",
+      unidad_id: sel.unidad.unidad_id,
+      prioridad: document.getElementById("selPrioridad").value,
+      ubicacion_incidente: incidenteActual.descripcion,
+      inc_lat: incidenteActual.lat,
+      inc_lon: incidenteActual.lon,
+      eta_min: Number(sel.etaMin.toFixed(1)),
+      distancia_km: Number(sel.distKm.toFixed(2)),
+      observaciones: document.getElementById("txtObs").value.trim()
+    });
+
+    const gmaps = `https://www.google.com/maps/dir/?api=1&destination=${incidenteActual.lat},${incidenteActual.lon}`;
+    const waTxt = encodeURIComponent(
+      `🚨 *DESPACHO ${res.folio}*\nUnidad asignada: *${sel.unidad.unidad_id}*\nUbicación: ${incidenteActual.descripcion}\nETA estimado: ${sel.etaMin.toFixed(1)} min (${sel.distKm.toFixed(2)} km)\nNavegar en Google Maps: ${gmaps}`
+    );
+
+    mostrarMsg(
+      `✅ Despacho <b>${escHtml(res.folio)}</b> asignado a <b>${escHtml(sel.unidad.unidad_id)}</b> (ETA ${sel.etaMin.toFixed(1)} min).<br/>
+       <a href="https://wa.me/?text=${waTxt}" target="_blank" style="color:#14532d;font-weight:800;text-decoration:underline;">📲 Enviar ubicación por WhatsApp a la tripulación ↗</a>`,
+      "ok"
+    );
+
+    document.getElementById("txtObs").value = "";
+    document.getElementById("cardRanking").style.display = "none";
+    if (marcadorIncidente) { map.removeLayer(marcadorIncidente); marcadorIncidente = null; }
+    capaRutas.clearLayers();
+    incidenteActual = null;
+
+    await cargarEstado(false);
+  } catch (err) {
+    mostrarMsg("❌ Error al confirmar despacho: " + escHtml(err.message), "err");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function cerrarDespacho(folio) {
+  if (!confirm(`¿Cerrar el folio ${folio} y marcar la ambulancia nuevamente como DISPONIBLE?`)) return;
+  try {
+    await postAPI({ action: "closeDispatch", folio: folio, estado_final: "CERRADO" });
+    mostrarMsg(`✔ Folio <b>${escHtml(folio)}</b> cerrado. Ambulancia disponible nuevamente.`, "ok");
+    await cargarEstado(false);
+  } catch (err) {
+    mostrarMsg("Error cerrando folio: " + escHtml(err.message), "err");
+  }
+}
+
+// Arranque y sincronización automática cada 10 segundos
+cargarEstado(false);
+setInterval(() => cargarEstado(false), 10000);
+</script>
+</body>
+</html>
