@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Unidad Móvil · Despacho PC Iztapalapa</title>
+  <style>
+    :root {
+      --guinda: #691C32;
+      --dorado: #BC955C;
+      --verde: #15803d;
+      --amarillo: #d97706;
+      --rojo: #b91c1c;
+      --gris: #475569;
+      --bg: #0f172a;
+      --card: #1e293b;
+      --texto: #f8fafc;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--texto);
+      min-height: 100vh;
+      padding-bottom: 24px;
+    }
+    header {
+      background: var(--guinda);
+      padding: 14px 16px;
+      border-bottom: 3px solid var(--dorado);
+      text-align: center;
+    }
+    header h1 { font-size: 17px; font-weight: 800; }
+    header p { font-size: 12px; color: #f8e9d2; margin-top: 2px; }
+
+    .container { max-width: 480px; margin: 0 auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    .card {
+      background: var(--card);
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 14px;
+    }
+    label { display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 6px; font-weight: 700; }
+    select {
+      width: 100%; padding: 11px; border-radius: 8px;
+      background: #0f172a; color: #fff; border: 1px solid #475569;
+      font-size: 15px; font-weight: 700;
+    }
+
+    /* Banner de emergencia asignada */
+    .alerta-despacho {
+      background: #7f1d1d;
+      border: 2px solid #f87171;
+      border-radius: 12px;
+      padding: 14px;
+      display: none;
+      animation: glow 1.5s infinite alternate;
+    }
+    @keyframes glow { from { box-shadow: 0 0 6px rgba(248,113,113,0.4); } to { box-shadow: 0 0 18px rgba(248,113,113,0.9); } }
+    .alerta-despacho h2 { font-size: 15px; margin-bottom: 6px; color: #fecaca; }
+    .alerta-despacho p { font-size: 13.5px; line-height: 1.4; margin-bottom: 10px; }
+
+    /* Botones gigantes de estado */
+    .grid-estados { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .btn-estado {
+      border: 2px solid transparent;
+      border-radius: 12px;
+      padding: 16px 10px;
+      font-size: 14px;
+      font-weight: 800;
+      color: #fff;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      opacity: 0.72;
+      transition: all 0.15s;
+    }
+    .btn-estado.activo {
+      opacity: 1;
+      border-color: #fff;
+      transform: scale(1.02);
+      box-shadow: 0 4px 14px rgba(0,0,0,0.4);
+    }
+    .b-disp { background: var(--verde); }
+    .b-camino { background: var(--amarillo); }
+    .b-atend { background: var(--rojo); }
+    .b-fuera { background: var(--gris); }
+
+    .btn-big {
+      width: 100%; padding: 13px; border: none; border-radius: 10px;
+      font-size: 15px; font-weight: 800; cursor: pointer;
+      text-align: center; text-decoration: none; display: block;
+    }
+    .btn-gps-on { background: #16a34a; color: #fff; }
+    .btn-gps-off { background: #dc2626; color: #fff; }
+    .btn-maps { background: #facc15; color: #0f172a; }
+    .btn-sec { background: #334155; color: #f8fafc; font-size: 13px; padding: 10px; margin-top: 8px; }
+
+    .info-line { font-size: 12.5px; color: #cbd5e1; margin-top: 8px; line-height: 1.5; }
+    .badge-live {
+      display: inline-block; padding: 3px 8px; border-radius: 999px;
+      font-size: 11px; font-weight: 800; background: #334155; color: #cbd5e1;
+    }
+    .badge-live.on { background: #14532d; color: #86efac; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🚑 Unidad Móvil · PC Iztapalapa</h1>
+  <p>Transmisión GPS en vivo y recepción de despachos</p>
+</header>
+
+<div class="container">
+  <!-- Selector de unidad -->
+  <div class="card">
+    <label for="selUnidad">Selecciona tu ambulancia</label>
+    <select id="selUnidad" onchange="alCambiarUnidad()">
+      <option value="">Cargando unidades…</option>
+    </select>
+    <div class="info-line" id="txtEstadoActual">Estado actual: —</div>
+  </div>
+
+  <!-- Alerta cuando Cabina asigna un despacho -->
+  <div class="alerta-despacho" id="boxDespacho">
+    <h2>🚨 EMERGENCIA ASIGNADA POR CABINA</h2>
+    <p id="txtDetalleDespacho"></p>
+    <a id="lnkNavegar" class="btn-big btn-maps" href="#" target="_blank">🗺️ ABRIR RUTA EN GOOGLE MAPS</a>
+  </div>
+
+  <!-- 4 botones gigantes de estado -->
+  <div class="card">
+    <label>Estatus operativo (toca para cambiar)</label>
+    <div class="grid-estados">
+      <button class="btn-estado b-disp" id="btn-DISPONIBLE" onclick="cambiarEstado('DISPONIBLE')">
+        <span style="font-size:22px;">🟢</span> DISPONIBLE
+      </button>
+      <button class="btn-estado b-camino" id="btn-EN_CAMINO" onclick="cambiarEstado('EN_CAMINO')">
+        <span style="font-size:22px;">🟡</span> EN CAMINO
+      </button>
+      <button class="btn-estado b-atend" id="btn-ATENDIENDO" onclick="cambiarEstado('ATENDIENDO')">
+        <span style="font-size:22px;">🔴</span> ATENDIENDO
+      </button>
+      <button class="btn-estado b-fuera" id="btn-FUERA_DE_SERVICIO" onclick="cambiarEstado('FUERA_DE_SERVICIO')">
+        <span style="font-size:22px;">⚪</span> FUERA SERV.
+      </button>
+    </div>
+  </div>
+
+  <!-- Control de GPS en vivo -->
+  <div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+      <label style="margin:0;">Transmisión de GPS en vivo</label>
+      <span class="badge-live" id="badgeGPS">DETENIDO</span>
+    </div>
+    <button id="btnToggleGPS" class="btn-big btn-gps-on" onclick="toggleGPS()">
+      📡 INICIAR TRANSMISIÓN GPS (cada 15 s)
+    </button>
+    <button class="btn-big btn-sec" onclick="enviarGPSUnaVez()">
+      📍 Enviar mi ubicación ahora mismo
+    </button>
+    <div class="info-line" id="txtLogGPS">
+      Mantén esta pantalla abierta mientras estás en turno para que Cabina vea tu ubicación exacta.
+    </div>
+  </div>
+</div>
+
+<script>
+const API_URL = "https://script.google.com/macros/s/AKfycbx40VHjSLIwe7knBUF9YiHWTj08P_XTij-fsQUHe-9dyp7vWFM0vKQu59MfP_R5uGk7xA/exec";
+
+let unidades = [];
+let unidadId = localStorage.getItem("pc_izt_unidad_id") || "";
+let gpsActivo = false;
+let timerGPS = null;
+let ultimoFolioVisto = "";
+
+// Leer ?id=AMB-01 desde la URL si viene especificado
+const params = new URLSearchParams(window.location.search);
+if (params.get("id")) {
+  unidadId = params.get("id").trim().toUpperCase();
+  localStorage.setItem("pc_izt_unidad_id", unidadId);
+}
+
+async function postAPI(payload) {
+  const resp = await fetch(API_URL, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify(payload)
+  });
+  const data = await resp.json();
+  if (!data.ok) throw new Error(data.error || "Error servidor");
+  return data;
+}
+
+function sonarAlerta() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [880, 1100, 880].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.value = 0.25;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + i * 0.22);
+      osc.stop(ctx.currentTime + i * 0.22 + 0.18);
+    });
+  } catch (_) {}
+}
+
+async function sincronizar() {
+  try {
+    const resp = await fetch(`${API_URL}?t=${Date.now()}`);
+    const data = await resp.json();
+    if (!data.ok) return;
+    unidades = data.unidades || [];
+
+    const sel = document.getElementById("selUnidad");
+    if (sel.options.length <= 1 || sel.options[0].value === "") {
+      sel.innerHTML = unidades.map(u =>
+        `<option value="${u.unidad_id}">${u.unidad_id} — ${u.nombre} (${u.tipo})</option>`
+      ).join("");
+      if (unidadId && unidades.some(u => u.unidad_id === unidadId)) {
+        sel.value = unidadId;
+      } else if (unidades.length) {
+        unidadId = unidades[0].unidad_id;
+        sel.value = unidadId;
+      }
+    }
+    actualizarVistaUnidad();
+  } catch (err) {
+    console.error("Error sync:", err);
+  }
+}
+
+function alCambiarUnidad() {
+  unidadId = document.getElementById("selUnidad").value;
+  localStorage.setItem("pc_izt_unidad_id", unidadId);
+  ultimoFolioVisto = "";
+  actualizarVistaUnidad();
+}
+
+function actualizarVistaUnidad() {
+  const u = unidades.find(x => x.unidad_id === unidadId);
+  if (!u) return;
+
+  const est = String(u.estado || "").toUpperCase();
+  document.getElementById("txtEstadoActual").innerHTML =
+    `Estado actual: <b>${est.replaceAll("_", " ")}</b> · Último reporte: ${u.ultima_actualizacion || "—"}`;
+
+  ["DISPONIBLE", "EN_CAMINO", "ATENDIENDO", "FUERA_DE_SERVICIO"].forEach(k => {
+    const el = document.getElementById(`btn-${k}`);
+    if (el) el.classList.toggle("activo", k === est);
+  });
+
+  // Mostrar alerta si tiene folio activo asignado
+  const box = document.getElementById("boxDespacho");
+  if (u.folio_activo && u.inc_lat && u.inc_lon) {
+    box.style.display = "block";
+    document.getElementById("txtDetalleDespacho").innerHTML =
+      `<b>Folio:</b> ${u.folio_activo}<br/><b>Ubicación:</b> ${u.incidente_actual || "Ver mapa"}`;
+    document.getElementById("lnkNavegar").href =
+      `https://www.google.com/maps/dir/?api=1&destination=${u.inc_lat},${u.inc_lon}`;
+    if (ultimoFolioVisto !== u.folio_activo) {
+      ultimoFolioVisto = u.folio_activo;
+      sonarAlerta();
+    }
+  } else {
+    box.style.display = "none";
+  }
+}
+
+async function cambiarEstado(nuevoEstado) {
+  if (!unidadId) return;
+  document.getElementById("txtEstadoActual").textContent = "⏳ Actualizando estado…";
+  try {
+    await postAPI({ action: "updateUnit", unidad_id: unidadId, estado: nuevoEstado });
+    await sincronizar();
+  } catch (err) {
+    alert("Error al actualizar estado: " + err.message);
+  }
+}
+
+function enviarGPSUnaVez() {
+  if (!unidadId) return;
+  if (!navigator.geolocation) {
+    document.getElementById("txtLogGPS").textContent = "❌ Este navegador no soporta GPS.";
+    return;
+  }
+  document.getElementById("txtLogGPS").textContent = "📡 Obteniendo señal satelital…";
+  navigator.geolocation.getCurrentPosition(
+    async (pos) => {
+      const lat = Number(pos.coords.latitude.toFixed(6));
+      const lon = Number(pos.coords.longitude.toFixed(6));
+      const acc = Math.round(pos.coords.accuracy || 0);
+      try {
+        await postAPI({ action: "updateUnit", unidad_id: unidadId, lat, lon });
+        const hora = new Date().toLocaleTimeString();
+        document.getElementById("txtLogGPS").innerHTML =
+          `✅ Enviado a Cabina (${hora})<br/>📍 ${lat}, ${lon} (precisión ±${acc} m)`;
+        sincronizar();
+      } catch (err) {
+        document.getElementById("txtLogGPS").textContent = "❌ Error enviando GPS: " + err.message;
+      }
+    },
+    (err) => {
+      document.getElementById("txtLogGPS").textContent =
+        "⚠️ Permiso de ubicación denegado o sin señal (" + err.message + "). Activa el GPS del celular.";
+    },
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 }
+  );
+}
+
+function toggleGPS() {
+  const btn = document.getElementById("btnToggleGPS");
+  const badge = document.getElementById("badgeGPS");
+  if (!gpsActivo) {
+    gpsActivo = true;
+    btn.className = "btn-big btn-gps-off";
+    btn.textContent = "⏹ DETENER TRANSMISIÓN GPS";
+    badge.className = "badge-live on";
+    badge.textContent = "EN VIVO";
+    enviarGPSUnaVez();
+    timerGPS = setInterval(enviarGPSUnaVez, 15000);
+  } else {
+    gpsActivo = false;
+    clearInterval(timerGPS);
+    btn.className = "btn-big btn-gps-on";
+    btn.textContent = "📡 INICIAR TRANSMISIÓN GPS (cada 15 s)";
+    badge.className = "badge-live";
+    badge.textContent = "DETENIDO";
+  }
+}
+
+sincronizar();
+setInterval(sincronizar, 12000);
+</script>
+</body>
+</html>
