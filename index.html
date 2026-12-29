@@ -366,12 +366,54 @@ map.on("click", (e) => {
 });
 
 // ============================================================================
-// UTILIDADES
+// UTILIDADES Y FORMATEO DE HORA CDMX
 // ============================================================================
 function escHtml(str) {
   return String(str ?? "").replace(/[&<>"']/g, s => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   }[s]));
+}
+
+function horaCDMX(val) {
+  if (!val) return "—";
+  const txt = String(val).trim();
+  // Si ya viene en texto local "YYYY-MM-DD HH:mm:ss" sin zona Z
+  if (/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}$/.test(txt)) {
+    return txt.slice(11, 19);
+  }
+  const d = new Date(txt);
+  if (!isNaN(d.getTime())) {
+    return d.toLocaleTimeString("es-MX", {
+      timeZone: "America/Mexico_City",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false
+    });
+  }
+  return txt.slice(11, 19) || txt;
+}
+
+function fechaHoraCDMX(val) {
+  if (!val) return "—";
+  const txt = String(val).trim();
+  if (/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}$/.test(txt)) {
+    return txt;
+  }
+  const d = new Date(txt);
+  if (!isNaN(d.getTime())) {
+    return d.toLocaleString("es-MX", {
+      timeZone: "America/Mexico_City",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false
+    });
+  }
+  return txt;
 }
 
 function mostrarMsg(texto, tipo = "ok") {
@@ -401,7 +443,7 @@ function extraerCoordsDeTexto(txt) {
     const lat = parseFloat(mDirecto[1]), lon = parseFloat(mDirecto[2]);
     if (lat >= 18.8 && lat <= 19.8 && lon >= -99.6 && lon <= -98.7) return { lat, lon };
   }
-  // 2) Enlaces Google Maps con @lat,lon o q=lat,lon o !3dlat!4dlon
+  // 2) Enlaces Google Maps con @lat,lon o !3dlat!4dlon
   const mAt = limpio.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
   if (mAt) return { lat: parseFloat(mAt[1]), lon: parseFloat(mAt[2]) };
   const m3d = limpio.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/);
@@ -432,7 +474,7 @@ async function cargarEstado(manual = false) {
     unidades = data.unidades || [];
     despachosActivos = data.despachos_activos || [];
 
-    const hora = (data.timestamp || "").split(" ")[1] || new Date().toLocaleTimeString();
+    const hora = horaCDMX(data.timestamp) || horaCDMX(new Date().toISOString());
     document.getElementById("txtSync").textContent = `En vivo · ${hora}`;
     document.getElementById("dotLive").style.background = "#4ade80";
 
@@ -478,8 +520,8 @@ function renderFlota() {
       mk.bindPopup(`
         <div style="font-size:12px; min-width:190px;">
           <b>${escHtml(u.unidad_id)} — ${escHtml(u.nombre)}</b><br/>
-          Tipo: ${escHtml(u.tipo)} · Estado: <b style="color:${color}">${escHtml(est)}</b><br/>
-          Última señal: ${escHtml(u.ultima_actualizacion)}<br/>
+          Tipo: ${escHtml(u.tipo)} · Estado: <b style="color:${color}">${escHtml(est.replaceAll("_", " "))}</b><br/>
+          Última señal: ${escHtml(fechaHoraCDMX(u.ultima_actualizacion))}<br/>
           ${u.incidente_actual ? `<div style="margin-top:4px;color:#b91c1c;"><b>Incidente:</b> ${escHtml(u.incidente_actual)}</div>` : ""}
         </div>
       `);
@@ -501,7 +543,7 @@ function renderFlota() {
           <span class="status-tag st-${escHtml(est)}">${escHtml(est.replaceAll("_", " "))}</span>
         </div>
         <div style="font-size:11px; color:#475569; margin-top:3px;">
-          ${escHtml(u.nombre)} · 🕒 ${escHtml(String(u.ultima_actualizacion || "").slice(11, 19))}
+          ${escHtml(u.nombre)} · 🕒 ${escHtml(horaCDMX(u.ultima_actualizacion))}
         </div>
         ${u.incidente_actual ? `<div style="font-size:11px; color:#9a3412; margin-top:2px;">📍 ${escHtml(u.incidente_actual)}</div>` : ""}
         <div class="unit-actions">
@@ -708,7 +750,7 @@ async function calcularMejorAmbulancia() {
       throw new Error("Sin ruta OSRM");
     } catch (_) {
       usoOSRM = false;
-      // Respaldo matemático: distancia Haversine * 1.35 (tortuosidad urbana) a 24 km/h base / factor tráfico
+      // Respaldo matemático: distancia Haversine * 1.35 (tortuosidad urbana) a 28 km/h base / factor tráfico
       const distKm = haversineKm(u.lat, u.lon, incidenteActual.lat, incidenteActual.lon) * 1.35;
       const velKph = 28.0 / factorTrafico;
       const etaMin = (distKm / velKph) * 60.0;
